@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dining Philosophers — Tavishi Amla | Minor Project</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#0f1724; --panel-2:#0c1424; --text:#e6f0ff; --muted:#94a3b8;
+    --accent:#7c3aed; --accent-2:#22d3ee; --success:#10b981; --warn:#f59e0b; --danger:#ef4444;
+    --ring:rgba(124,58,237,.45);
+    --think:#3b82f6; --wait:#f59e0b; --eat:#22c55e; --fork:#cbd5e1;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;}
+  body{margin:0;background:radial-gradient(1200px 800px at 10% -10%, #182035 0%, transparent 60%),
+                    radial-gradient(1000px 800px at 120% 0%, #12233a 0%, transparent 60%),
+                    linear-gradient(180deg,#0b0f17 0%,#0b0f17 100%);
+       color:var(--text);font-family:Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";}
+  .grid{display:grid;gap:16px}
+  .wrap{max-width:1200px;margin:0 auto;padding:24px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:8px}
+  .brand{display:flex;align-items:flex-start;gap:12px}
+  .badge{padding:6px 10px;border:1px solid #22304a;border-radius:999px;color:#c7d2fe;background:rgba(99,102,241,0.1);backdrop-filter: blur(3px)}
+  h1{margin:.2rem 0;font-size:clamp(20px,3.2vw,36px);line-height:1.1;letter-spacing:.3px}
+  .sub{color:var(--muted);font-size:.92rem}
+  .panels{display:grid;grid-template-columns: 1.05fr .95fr;gap:16px}
+  @media (max-width:1000px){.panels{grid-template-columns: 1fr}}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.0));border:1px solid #203048;border-radius:18px;padding:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .card h3{margin:0 0 10px;font-size:1.05rem;color:#c7d2fe}
+  .controls{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+  @media (max-width:900px){.controls{grid-template-columns:repeat(2,1fr)}}
+  label{font-size:.82rem;color:#a5b4fc}
+  input, select, button{width:100%;height:40px;border-radius:12px;border:1px solid #23334e;background:#0e1626;color:var(--text);padding:0 12px;outline:none}
+  input:focus, select:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--ring)}
+  .btn{cursor:pointer;background:linear-gradient(180deg,#5b21b6,#4c1d95);border-color:#5b21b6}
+  .btn:hover{filter:brightness(1.08)}
+  .btn.alt{background:linear-gradient(180deg,#0b3d4a,#082f3a);border-color:#0e7490}
+
+  /* Board */
+  .board{position:relative;aspect-ratio:1/1;min-height:420px;background:radial-gradient(60% 60% at 50% 45%,rgba(124,58,237,.07),transparent 70%);
+         border-radius:20px;border:1px dashed #22304a;overflow:hidden}
+  .table{position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(82%,520px);aspect-ratio:1;background:radial-gradient(closest-side, #10182a 0%, #0b121f 70%, transparent 72%),
+           conic-gradient(from 0deg, rgba(124,58,237,.2), rgba(34,211,238,.25), rgba(16,185,129,.25), rgba(124,58,237,.2));
+         border-radius:50%;box-shadow:inset 0 0 40px rgba(0,0,0,.45), 0 0 120px rgba(124,58,237,.12)}
+  .ph{position:absolute;display:flex;flex-direction:column;align-items:center;gap:6px;transform:translate(-50%,-50%)}
+  .chip{width:66px;height:66px;border-radius:16px;display:grid;place-items:center;border:1px solid #2b3b59;box-shadow:0 10px 25px rgba(0,0,0,.3)}
+  .chip.think{background:linear-gradient(180deg,rgba(59,130,246,.12),rgba(59,130,246,.04));}
+  .chip.wait{background:linear-gradient(180deg,rgba(245,158,11,.17),rgba(245,158,11,.06));}
+  .chip.eat{background:linear-gradient(180deg,rgba(34,197,94,.18),rgba(34,197,94,.06));}
+  .state{font-size:.8rem;color:#cbd5e1}
+  .fork{position:absolute;width:10px;height:46px;background:linear-gradient(180deg,#8fa3bf,#dae4f2);border-radius:4px;opacity:.55;transform-origin:50% 90%}
+  .fork.held{opacity:1;filter:drop-shadow(0 0 6px rgba(255,255,255,.35))}
+
+  .legend{display:flex;gap:12px;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:8px;border:1px solid #24334d;background:#0e1626;border-radius:999px;padding:6px 10px;color:#cbd5e1}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .dot.think{background:var(--think)}
+  .dot.wait{background:var(--wait)}
+  .dot.eat{background:var(--eat)}
+
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:800px){.stats{grid-template-columns:1fr}}
+  .kpi{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #26324a;border-radius:14px;background:linear-gradient(180deg,#0e1726,#0f172a)}
+  .kpi b{font-size:1.1rem}
+  .tableStats{width:100%;border-collapse:collapse;border:1px solid #22304a;border-radius:12px;overflow:hidden}
+  .tableStats th, .tableStats td{border-bottom:1px solid #1f2c44;padding:8px 10px;text-align:center;font-size:.92rem}
+  .tableStats th{color:#c7d2fe;background:#111a2b;position:sticky;top:0}
+
+  /* SVG Gantt */
+  #ganttWrap{border:1px solid #22304a;border-radius:16px;padding:10px;background:linear-gradient(180deg,#0e1626,#0b131f)}
+  #gantt{width:100%;height:260px}
+  /* Gantt pretties */
+  .gshadow { filter:url(#gshadow); }
+  .gLabel  { fill:#cbd5e1; font-size:12px; }
+  .gAxis   { stroke:#1f2c44; stroke-width:1; }
+  .gGrid   { stroke:#1a243b; stroke-width:1; stroke-dasharray:2 4; }
+  .gEat    { fill:url(#gradEat); }
+  .gWait   { fill:url(#gradWait); }
+  .gThink  { fill:url(#gradThink); }
+
+  /* Splash */
+  .splash{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(1000px 600px at 50% -10%, rgba(124,58,237,.12), transparent 60%),#070b12;z-index:99;}
+  .splashCard{width:min(780px,90%);border:1px solid #2a3653;border-radius:20px;padding:22px 20px;background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.01));
+              box-shadow: 0 30px 120px rgba(124,58,237,.15), inset 0 0 60px rgba(124,58,237,.08)}
+  .titleXL{font-size:clamp(22px,3.2vw,34px);letter-spacing:.4px;margin:.2rem 0}
+  .meta{color:#cbd5e1}
+  .shine{background:linear-gradient(90deg, transparent, rgba(255,255,255,.25), transparent); background-size:220% 100%;
+         -webkit-background-clip:text; background-clip:text; color:transparent; animation:shine 3.5s linear infinite}
+  @keyframes shine{0%{background-position:220% 0}100%{background-position:-20% 0}}
+  .fadeOut{animation:fadeOut .7s ease forwards}
+  @keyframes fadeOut{to{opacity:0;visibility:hidden}}
+
+  /* Particle backdrop */
+  canvas#stars{position:absolute;inset:0;opacity:.35}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <div class="badge">SKILL INCUBATION INNOVATION ENTREPRENEURSHIP DEVELOPMENT CENTRE • UNIVERSITY OF JAMMU</div>
+      </div>
+      <div class="legend">
+        <span class="pill"><span class="dot think"></span> Thinking</span>
+        <span class="pill"><span class="dot wait"></span> Waiting</span>
+        <span class="pill"><span class="dot eat"></span> Eating</span>
+        <span class="pill"><span class="dot" style="background:#e2e8f0"></span> Fork</span>
+      </div>
+    </header>
+
+    <h1><span class="shine">Dining Philosophers — Interactive Visualization</span></h1>
+    <div class="sub">TAVISHI AMLA • DYD-23-21 • B.Tech (AI & MI) Semester 5th • Minor Project — <i>A study and implementation of Dining Philosophers Problem using Mutex and Semaphores</i></div>
+
+    <section class="panels">
+      <div class="card">
+        <h3>Controls</h3>
+        <div class="controls" id="controls">
+          <div>
+            <label>Philosophers (3–10)</label>
+            <input id="inpN" type="number" min="3" max="10" value="5" />
+          </div>
+          <div>
+            <label>Run Time (s)</label>
+            <input id="inpRun" type="number" min="5" max="300" value="25" />
+          </div>
+          <div>
+            <label>Speed (×)</label>
+            <input id="inpSpeed" type="number" step="0.1" min="0.2" max="3" value="1" />
+          </div>
+          <div>
+            <label>Mode</label>
+            <select id="selMode">
+              <option value="sync">Synchronized (Waiter, Deadlock-Free)</option>
+              <option value="unsync">Unsynchronized (Deadlock-Prone)</option>
+            </select>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <button id="btnStart" class="btn">Start</button>
+          </div>
+          <div>
+            <label>&nbsp;</label>
+            <button id="btnStop" class="btn alt">Stop</button>
+          </div>
+        </div>
+
+        <div class="grid" style="margin-top:14px;gap:14px">
+          <div class="kpi"><span>Currently Eating</span><b id="kEating">0</b></div>
+          <div class="kpi"><span>Total Meals</span><b id="kMeals">0</b></div>
+          <div class="kpi"><span>Fairness (σ)</span><b id="kSigma">0.00</b></div>
+          <div class="kpi"><span>Throughput (meals/s)</span><b id="kTPS">0.00</b></div>
+          <div class="kpi"><span>⏳ Time Left</span><b id="kLeft">0.0s</b></div>
+        </div>
+      </div>
+
+      <div class="card board">
+        <canvas id="stars"></canvas>
+        <div id="table" class="table"></div>
+      </div>
+    </section>
+
+    <section class="grid" style="grid-template-columns: 1fr 1fr; margin-top:16px">
+      <div class="card" id="statsPanel">
+        <h3>Per-Philosopher Stats</h3>
+        <div style="max-height:280px;overflow:auto;border-radius:10px">
+          <table class="tableStats" id="tbl">
+            <thead><tr><th>#</th><th>State</th><th>Meals</th><th>Total Wait (s)</th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+        <div id="status" style="margin-top:10px;color:#cbd5e1"></div>
+      </div>
+      <div class="card" id="ganttWrap">
+        <h3>Timeline (Gantt)</h3>
+        <svg id="gantt" viewBox="0 0 1000 260" preserveAspectRatio="none"></svg>
+      </div>
+    </section>
+  </div>
+
+  <!-- Splash Intro -->
+  <div class="splash" id="splash">
+    <div class="splashCard">
+      <div class="badge">MINOR PROJECT • DYD B.Tech (AI & MI) Sem V</div>
+      <div class="titleXL">DINING PHILOSOPHERS — <span style="color:#a78bfa">Mutex</span> & <span style="color:#5eead4">Semaphores</span></div>
+      <div class="meta">TAVISHI AMLA • Roll No.: DYD-23-21 • Mentor: Ms. Aparna Sharma</div>
+      <div class="sub" style="margin-top:10px">Interactive visualization with metrics, fairness, throughput and deadlock demo.</div>
+      <div style="margin-top:14px;display:flex;gap:10px">
+        <button class="btn" id="splashStart">Start Simulation</button>
+        <button class="btn alt" id="splashClose">Just show UI</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ======= Utilities =======
+const sleep = (ms)=> new Promise(r=>setTimeout(r, ms));
+const clamp = (v, lo, hi)=> Math.min(hi, Math.max(lo, v));
+function rand(a,b){ return a + Math.random()*(b-a); }
+
+// ======= Simple FIFO Semaphore =======
+class Semaphore{
+  constructor(count=1){this.count=count;this.q=[]}
+  acquire(){return new Promise(res=>{ if(this.count>0){this.count--;res()} else this.q.push(res) })}
+  release(){ this.count++; if(this.q.length){ this.count--; this.q.shift()() } }
+}
+
+// ======= State =======
+let N=5, RUN=25, SPEED=1, MODE='sync';
+let forks=[], waiter, running=false, stopFlag=false;
+let phState=[], phStats=[], lastEatTime=0;
+let timeline=[]; // [{id, t0, t1, state}]
+let t0=0;
+
+const STATE={THINK:'think', WAIT:'wait', EAT:'eat'};
+
+// ======= DOM =======
+const elN= document.getElementById('inpN');
+const elRun= document.getElementById('inpRun');
+const elSpeed= document.getElementById('inpSpeed');
+const elMode= document.getElementById('selMode');
+const btnStart= document.getElementById('btnStart');
+const btnStop= document.getElementById('btnStop');
+const tableDiv= document.getElementById('table');
+const tbody= document.getElementById('tbody');
+const statusEl= document.getElementById('status');
+const kEating=document.getElementById('kEating');
+const kMeals=document.getElementById('kMeals');
+const kSigma=document.getElementById('kSigma');
+const kTPS=document.getElementById('kTPS');
+const kLeft=document.getElementById('kLeft');
+const gantt=document.getElementById('gantt');
+
+// ======= Particles =======
+const starCanvas=document.getElementById('stars');
+const sctx=starCanvas.getContext('2d');
+let stars=[];
+function setupStars(){
+  starCanvas.width=starCanvas.parentElement.clientWidth;
+  starCanvas.height=starCanvas.parentElement.clientHeight;
+  stars = Array.from({length:120},()=>({x:Math.random()*starCanvas.width,y:Math.random()*starCanvas.height,v: .15+Math.random()* .45, r: .6+Math.random()*1.8}))
+}
+function tickStars(){
+  sctx.clearRect(0,0,starCanvas.width,starCanvas.height);
+  sctx.fillStyle='white';
+  for(const s of stars){ s.y+=s.v; if(s.y>starCanvas.height){s.y= -5; s.x=Math.random()*starCanvas.width}
+    sctx.globalAlpha=0.25+0.75*Math.random(); sctx.beginPath(); sctx.arc(s.x,s.y,s.r,0,Math.PI*2); sctx.fill(); }
+  requestAnimationFrame(tickStars);
+}
+window.addEventListener('resize', setupStars);
+setupStars(); tickStars();
+
+// ======= Build Board =======
+function createBoard(){
+  tableDiv.innerHTML='';
+  const cx = tableDiv.clientWidth/2, cy= tableDiv.clientHeight/2;
+  const R = Math.min(tableDiv.clientWidth, tableDiv.clientHeight)/2 - 30;
+  for(let i=0;i<N;i++){
+    const ang = (i/N)*Math.PI*2 - Math.PI/2;
+    const x = cx + R*Math.cos(ang);
+    const y = cy + R*Math.sin(ang);
+    const wrap=document.createElement('div');
+    wrap.className='ph'; wrap.style.left=x+'px'; wrap.style.top=y+'px'; wrap.id='ph-'+i;
+    const chip=document.createElement('div'); chip.className='chip think'; chip.id='chip-'+i; chip.innerHTML='<b>P'+(i+1)+'</b>';
+    const st=document.createElement('div'); st.className='state'; st.id='state-'+i; st.textContent='Thinking';
+    wrap.appendChild(chip); wrap.appendChild(st); tableDiv.appendChild(wrap);
+
+    // forks near between i and i+1
+    const fang = ( (i+0.5)/N )*Math.PI*2 - Math.PI/2;
+    const fx = cx + (R-40)*Math.cos(fang);
+    const fy = cy + (R-40)*Math.sin(fang);
+    const fk=document.createElement('div'); fk.className='fork'; fk.id='fork-'+i; fk.style.left=(fx-5)+'px'; fk.style.top=(fy-23)+'px';
+    fk.style.transform='rotate('+ (fang+Math.PI/2)+'rad)';
+    tableDiv.appendChild(fk);
+  }
+}
+function setPhState(i, s){
+  phState[i]=s;
+  const chip=document.getElementById('chip-'+i);
+  chip.className='chip '+s;
+  const st=document.getElementById('state-'+i);
+  st.textContent = (s===STATE.THINK?'Thinking': s===STATE.WAIT?'Waiting':'Eating');
+}
+function setForkHeld(idx, held){
+  const fk=document.getElementById('fork-'+idx);
+  if(!fk) return; fk.classList.toggle('held', !!held);
+}
+
+// ======= Metrics =======
+function updateTable(){
+  tbody.innerHTML='';
+  for(let i=0;i<N;i++){
+    const tr=document.createElement('tr');
+    tr.innerHTML = `<td>P${i+1}</td><td>${phState[i]||'-'}</td><td>${phStats[i].eat}</td><td>${phStats[i].wait.toFixed(2)}</td>`;
+    tbody.appendChild(tr);
+  }
+}
+function updateKPIs(){
+  const eats = phStats.map(s=>s.eat);
+  const total = eats.reduce((a,b)=>a+b,0);
+  const eatingNow = phState.filter(s=>s===STATE.EAT).length;
+  const mean = total/(eats.length||1);
+  const variance = eats.reduce((a,b)=> a + Math.pow(b-mean,2), 0)/(eats.length||1);
+  const sigma = Math.sqrt(variance);
+  const elapsed = (performance.now()-t0)/1000;
+  kEating.textContent = eatingNow;
+  kMeals.textContent = total;
+  kSigma.textContent = sigma.toFixed(2);
+  kTPS.textContent = (elapsed>0 ? total/elapsed : 0).toFixed(2);
+}
+
+// ======= Gantt =======
+let ganttTimer;
+function logTimeline(id, state){
+  const now=performance.now();
+  // close previous open segment for this philosopher
+  for(let k=timeline.length-1; k>=0; k--){
+    const seg=timeline[k]; if(seg.id===id && seg.t1===null){ seg.t1=now; break; }
+  }
+  timeline.push({id, t0:now, t1:null, state});
+  clearTimeout(ganttTimer); ganttTimer=setTimeout(renderGantt, 120);
+}
+function closeOpenSegments(){
+  const now=performance.now();
+  for(const seg of timeline){ if(seg.t1==null) seg.t1=now; }
+}
+function renderGantt(){
+  const w=1000, h=260; gantt.setAttribute('viewBox',`0 0 ${w} ${h}`); gantt.innerHTML='';
+  const rows=N, rowH=18, top=26, left=70, right=18, bottom=24;
+  const allT0 = timeline.length? Math.min(...timeline.map(s=>s.t0)) : performance.now();
+  const allT1 = timeline.length? Math.max(...timeline.map(s=> s.t1||performance.now())) : performance.now()+1;
+  const scale = (t)=> left + (t-allT0)/(allT1-allT0+1) * (w-left-right);
+
+  // defs: gradients + shadow
+  const defs = document.createElementNS('http://www.w3.org/2000/svg','defs');
+  defs.innerHTML = `
+    <linearGradient id="gradEat" x1="0" x2="1">
+      <stop offset="0" stop-color="rgba(34,197,94,.15)"/><stop offset=".6" stop-color="rgba(34,197,94,.9)"/><stop offset="1" stop-color="rgba(34,197,94,.65)"/>
+    </linearGradient>
+    <linearGradient id="gradWait" x1="0" x2="1">
+      <stop offset="0" stop-color="rgba(245,158,11,.15)"/><stop offset=".6" stop-color="rgba(245,158,11,.9)"/><stop offset="1" stop-color="rgba(245,158,11,.65)"/>
+    </linearGradient>
+    <linearGradient id="gradThink" x1="0" x2="1">
+      <stop offset="0" stop-color="rgba(59,130,246,.15)"/><stop offset=".6" stop-color="rgba(59,130,246,.9)"/><stop offset="1" stop-color="rgba(59,130,246,.65)"/>
+    </linearGradient>
+    <filter id="gshadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="rgba(0,0,0,.55)"/>
+    </filter>`;
+  gantt.appendChild(defs);
+
+  // background grid + axis
+  const axis = document.createElementNS('http://www.w3.org/2000/svg','g');
+  // horizontal row lines
+  for(let i=0;i<rows;i++){
+    const y= top + i*(rowH+8) + rowH + .5;
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', left); line.setAttribute('x2', w-right);
+    line.setAttribute('y1', y); line.setAttribute('y2', y);
+    line.setAttribute('class','gGrid');
+    axis.appendChild(line);
+  }
+  // vertical time ticks (every ~1s)
+  const spanSec = Math.max(1, Math.round((allT1-allT0)/1000));
+  const tickSec = Math.max(1, Math.round(spanSec/8));
+  for(let s=0; s<=spanSec; s+=tickSec){
+    const t = allT0 + s*1000;
+    const x = scale(t);
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1', x); line.setAttribute('x2', x);
+    line.setAttribute('y1', top-12); line.setAttribute('y2', h-bottom);
+    line.setAttribute('class','gGrid');
+    axis.appendChild(line);
+
+    const lbl=document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x', x-6); lbl.setAttribute('y', h-6);
+    lbl.setAttribute('class','gLabel');
+    lbl.textContent = s+'s';
+    axis.appendChild(lbl);
+  }
+  // y labels
+  for(let i=0;i<N;i++){
+    const y= top + i*(rowH+8) + rowH - 3;
+    const text=document.createElementNS('http://www.w3.org/2000/svg','text');
+    text.setAttribute('x', 12); text.setAttribute('y', y);
+    text.setAttribute('class','gLabel');
+    text.textContent = 'P'+(i+1); axis.appendChild(text);
+  }
+  // axis line
+  const xline=document.createElementNS('http://www.w3.org/2000/svg','line');
+  xline.setAttribute('x1', left); xline.setAttribute('x2', w-right);
+  xline.setAttribute('y1', h-bottom); xline.setAttribute('y2', h-bottom);
+  xline.setAttribute('class','gAxis');
+  axis.appendChild(xline);
+
+  // legend
+  const legend = document.createElementNS('http://www.w3.org/2000/svg','g');
+  const items = [
+    {x:w-250, y:14, cls:'gEat',  text:'Eating'},
+    {x:w-170, y:14, cls:'gWait', text:'Waiting'},
+    {x:w-85,  y:14, cls:'gThink',text:'Thinking'}
+  ];
+  for(const it of items){
+    const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    r.setAttribute('x', it.x); r.setAttribute('y', it.y-10);
+    r.setAttribute('width', 18); r.setAttribute('height', 10);
+    r.setAttribute('rx','3'); r.setAttribute('class', it.cls); legend.appendChild(r);
+    const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x', it.x+24); t.setAttribute('y', it.y);
+    t.setAttribute('class','gLabel'); t.textContent = it.text; legend.appendChild(t);
+  }
+
+  gantt.appendChild(axis);
+  gantt.appendChild(legend);
+
+  // bars
+  for(const seg of timeline){
+    const y= top + seg.id*(rowH+8);
+    const x1= scale(seg.t0), x2= scale(seg.t1||performance.now());
+    const r=document.createElementNS('http://www.w3.org/2000/svg','rect');
+    r.setAttribute('x', x1); r.setAttribute('y', y);
+    r.setAttribute('width', Math.max(1, x2-x1)); r.setAttribute('height', rowH);
+    r.setAttribute('rx','5');
+    r.setAttribute('class', 'gshadow ' + (seg.state===STATE.EAT? 'gEat' : seg.state===STATE.WAIT? 'gWait' : 'gThink'));
+    // tooltip
+    r.setAttribute('data-tip', `${seg.state} ${( ( (seg.t1||performance.now())-seg.t0)/1000 ).toFixed(2)}s`);
+    r.addEventListener('mousemove', (e)=>{
+      r.setAttribute('opacity','0.95');
+    });
+    r.addEventListener('mouseleave', ()=> r.setAttribute('opacity','1'));
+    gantt.appendChild(r);
+  }
+}
+
+// ======= Simulation =======
+async function philosopherLoop(id){
+  const left=id, right=(id+1)%N;
+  while(running && !stopFlag){
+    // THINK
+    setPhState(id, STATE.THINK); logTimeline(id, STATE.THINK);
+    await sleep(rand(500,1200)/SPEED);
+    if(!running || stopFlag) break;
+
+    // TRY EAT
+    const waitStart=performance.now();
+
+    if(MODE==='sync'){
+      // show WAIT while queued on waiter/forks
+      setPhState(id, STATE.WAIT); logTimeline(id, STATE.WAIT);
+
+      await waiter.acquire();
+      try{
+        await forks[left].acquire(); setForkHeld(left,true);
+        await forks[right].acquire(); setForkHeld(right,true);
+        try{
+          const waited = (performance.now()-waitStart)/1000; phStats[id].wait += waited;
+          setPhState(id, STATE.EAT); logTimeline(id, STATE.EAT);
+          phStats[id].eat++; lastEatTime=performance.now(); updateKPIs(); updateTable();
+          await sleep(rand(800,1600)/SPEED);
+        } finally {
+          forks[left].release(); setForkHeld(left,false);
+          forks[right].release(); setForkHeld(right,false);
+        }
+      } finally {
+        waiter.release();
+      }
+
+    } else {
+      await forks[left].acquire(); setForkHeld(left,true);
+      try{
+        setPhState(id, STATE.WAIT); logTimeline(id, STATE.WAIT);
+        await sleep(1000/SPEED);
+        await forks[right].acquire(); setForkHeld(right,true);
+        try{
+          const waited = (performance.now()-waitStart)/1000; phStats[id].wait += waited;
+          setPhState(id, STATE.EAT); logTimeline(id, STATE.EAT);
+          phStats[id].eat++; lastEatTime=performance.now(); updateKPIs(); updateTable();
+          await sleep(rand(800,1600)/SPEED);
+        } finally { forks[right].release(); setForkHeld(right,false); }
+      } finally { forks[left].release(); setForkHeld(left,false); }
+    }
+  }
+}
+
+async function monitor(runUntil){
+  const deadlockThreshold=6000; // ms
+  while(running && !stopFlag){
+    // time-left ticker
+    const left = Math.max(0, (runUntil - performance.now())/1000);
+    kLeft.textContent = left.toFixed(1)+'s';
+
+    const idle = performance.now()-lastEatTime;
+    if(MODE==='unsync' && idle>deadlockThreshold){
+      const ttd=((performance.now()-t0)/1000).toFixed(1);
+      statusEl.innerHTML = `💀 <b>Deadlock Occurred!</b> All philosophers stuck. (TTD: ${ttd}s)`;
+      stopFlag=true; break;
+    }
+    if(performance.now()>=runUntil){ stopFlag=true; break; }
+    await sleep(200);
+  }
+
+  // graceful shutdown visuals
+  running=false;
+  closeOpenSegments();
+  for(let i=0;i<N;i++){ setPhState(i, STATE.THINK); }
+  for(let i=0;i<N;i++){ setForkHeld(i,false); }
+  renderGantt();
+  enableControls(true);
+
+  if(statusEl.innerHTML.indexOf('Deadlock')===-1){
+    statusEl.textContent = `✅ Completed ${RUN}s simulation.`;
+  }
+}
+
+function enableControls(v){
+  [elN, elRun, elSpeed, elMode, btnStart].forEach(el=> el.disabled=!v);
+  btnStop.disabled = v;
+}
+
+async function start(){
+  // clamp inputs
+  N = clamp(parseInt(elN.value)||5, 3, 10);
+  RUN = clamp(parseInt(elRun.value)||25, 5, 300);
+  SPEED = clamp(parseFloat(elSpeed.value)||1, .2, 3);
+  MODE = (elMode.value==='unsync') ? 'unsync' : 'sync';
+
+  elN.value=N; elRun.value=RUN; elSpeed.value=SPEED.toString(); elMode.value=MODE;
+
+  // init
+  enableControls(false); running=true; stopFlag=false; statusEl.textContent=''; kLeft.textContent = RUN.toFixed(1)+'s';
+  forks = Array.from({length:N},()=> new Semaphore(1));
+  waiter = new Semaphore(N-1);
+  phState = Array.from({length:N},()=> STATE.THINK);
+  phStats = Array.from({length:N},()=> ({eat:0, wait:0}));
+  timeline=[]; lastEatTime=performance.now(); t0=performance.now();
+  createBoard(); updateTable(); updateKPIs(); renderGantt();
+
+  // start loops
+  const until = performance.now() + RUN*1000;
+  const tasks = Array.from({length:N}, (_,i)=> philosopherLoop(i));
+  monitor(until);
+  await Promise.race([ Promise.all(tasks), sleep(RUN*1000+1200) ]);
+  // monitor() handles UI reset and control enabling
+}
+
+function stop(){
+  stopFlag=true;
+  statusEl.textContent = '⏹️ Stopping...';
+}
+
+btnStart.addEventListener('click', ()=> start());
+btnStop.addEventListener('click', ()=> stop());
+
+// Splash handlers
+const splash=document.getElementById('splash');
+const splashStart=document.getElementById('splashStart');
+splashStart.addEventListener('click', async ()=>{ splash.classList.add('fadeOut'); await sleep(700); splash.remove(); start(); });
+const splashClose=document.getElementById('splashClose');
+splashClose.addEventListener('click', async ()=>{ splash.classList.add('fadeOut'); await sleep(700); splash.remove(); });
+
+// Initial board
+createBoard(); updateTable(); updateKPIs(); renderGantt();
+</script>
+</body>
+</html>
